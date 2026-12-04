@@ -129,10 +129,11 @@ function calc(){
  const beP=fb>0?el/fb:null,beK=kwhDay*n>0?rev/(kwhDay*n):null,pay=net>0&&cost?(capex-tax)/(net*30.44):null,remain=net>0?(capex-tax-netMined)/(net*30.44):null;
  const E=D.eq,newP=E.new[0].p,usedP=E.used_sold_avg.p,us=E.used.map(x=>x.p).sort((a,b)=>a-b),med=us.length%2?us[(us.length-1)/2]:(us[us.length/2-1]+us[us.length/2])/2;
  document.getElementById('top').innerHTML=card('Total BTC Mined — at Current Price','<span class="dual"><span>'+$(totNow)+'</span><span>'+B(cb,5)+'</span></span>','× '+$(P,0)+' since '+SD+' <span class="est">EST.</span>','shim','hero')+
-  card('Total Electricity Cost Since Inception',$(ce),N(ck)+' kWh × $'+k.toFixed(3)+'/kWh','neg','hero')+card('Current Total Income (Net)',$(netNow-capex+tax),$(totNow,0)+' BTC − '+$(ce,0)+' power − '+$(capex,0)+' machines + '+$(tax,0)+' tax savings',cls(netNow-capex+tax),'hero');
+  card('Daily Net Mining Income',$(net),$(P,0)+' · '+B(fb,6)+'/day',cls(net),'hero')+card('Current Total Income (Net)',$(netNow-capex+tax),$(totNow,0)+' BTC − '+$(ce,0)+' power − '+$(capex,0)+' machines + '+$(tax,0)+' tax savings',cls(netNow-capex+tax),'hero');
  document.getElementById('inc').innerHTML=card('Estimated BTC Mined Since '+SD+'','<span class="shim">'+B(cb,5)+'</span>','worth '+$(totNow)+' today')+card('Value at Mined-Date Prices',$(cu),'sum of daily BTC × that day\'s price',cls(cu))+
   card('Cumulative Net Profit (mined-date)',$(netMined),'revenue at mined-date prices − electricity',cls(netMined))+card('Capital Recovered (net of tax)',capex-tax>0?N(netMined/(capex-tax)*100,1)+'%':'—',$(netMined)+' of '+$(capex-tax,0)+' after-tax cost',cls(netMined))+
-  card('Months to Full Payback',remain!=null&&remain>0?N(remain,1)+' mo':remain!=null?'Paid back':'Never at current rates','remaining '+$(Math.max(capex-tax-netMined,0),0)+' (net of tax) ÷ current monthly net');
+  card('Months to Full Payback',remain!=null&&remain>0?N(remain,1)+' mo':remain!=null?'Paid back':'Never at current rates','remaining '+$(Math.max(capex-tax-netMined,0),0)+' (net of tax) ÷ current monthly net')+
+  card('Total Electricity Cost Since Inception',$(ce),N(ck)+' kWh × $'+k.toFixed(3)+'/kWh','neg');
  const fleetNew=n*newP,fleetUsed=n*usedP,dep=fleetUsed-capex,pos=netMined+fleetUsed-capex+tax;
  document.getElementById('eqc').innerHTML=card('Original Cost',$(capex,0),n+' × '+$(cost,0))+card('New Price Today (per miner)',$(newP,2),'fleet '+$(fleetNew,0)+' ('+N((fleetNew/capex-1)*100,1)+'%)')+
   card('Used Market (per miner)',$(usedP,2),'median ask '+$(med,0)+', range '+$(us[0],0)+'–'+$(us[us.length-1],0)+' ('+us.length+' listings)')+
