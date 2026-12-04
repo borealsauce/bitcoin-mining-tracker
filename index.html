@@ -29,7 +29,14 @@ td{border-bottom:1px solid #202020}tr:nth-child(even) td{background:#0c0c0c66}tr
 tr.dim td{color:var(--muted)}th.t,td.t{text-align:left!important}
 .scroll{overflow-x:auto}.neg{color:var(--red)!important}.pos{color:var(--green)!important}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:900px){.grid2{grid-template-columns:1fr}}
-.chartbox svg{width:100%;height:auto;display:block}.chartbox text{fill:#a3a3a3;font:11px Inter}
+.chartbox{position:relative}.chartbox svg{width:100%;height:auto;display:block;touch-action:none;user-select:none;-webkit-user-select:none}
+.ctip{position:absolute;pointer-events:none;z-index:6;display:none;background:#0c0c0c;border:1px solid var(--gb);border-radius:8px;padding:8px 10px;font:12px Inter,system-ui,sans-serif;color:var(--txt);box-shadow:0 10px 28px #000000a6,0 0 0 1px #e8b92355;white-space:nowrap;max-width:min(92%,440px)}
+.ctip .th{font:700 11px Inter;letter-spacing:.12em;text-transform:uppercase;color:var(--gold);margin-bottom:5px}
+.ctip .rw{display:flex;justify-content:space-between;gap:12px;align-items:baseline;line-height:1.4;break-inside:avoid}
+.ctip .rw span:first-child{color:#d4d4d4}
+.ctip .rw b{flex:none;white-space:nowrap}
+.ctip.wide{white-space:normal;font-size:11px;max-width:min(96%,520px)}
+.ctip.wide .tb{display:grid;grid-template-columns:1fr 1fr;gap:1px 16px}.chartbox text{fill:#a3a3a3;font:11px Inter}
 .lg{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 4px 0 10px;vertical-align:middle}
 #gate{position:fixed;inset:0;background:var(--bg);display:grid;place-items:center;z-index:9}
 #gate form{padding:28px;text-align:center}
@@ -87,20 +94,51 @@ const mlab=m=>MO[+m.slice(5)-1]+' '+m.slice(2,4);
 let D;const card=(l,v,s,c='',h='')=>`<div class="card ${h}"><div class="l">${l}</div><div class="v ${c}">${v}</div><div class="s">${s||''}</div></div>`;
 function tbl(id,head,rows,foot){document.getElementById(id).innerHTML='<table><thead><tr>'+head.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(c=>`<td data-v="${c.d??''}" class="${c.c||''}">${c.v}</td>`).join('')+'</tr>').join('')+'</tbody>'+(foot?'<tfoot><tr class="ft">'+foot.map(c=>'<td>'+c+'</td>').join('')+'</tr></tfoot>':'')+'</table>';}
 const C=(v,f)=>({v:f(v),d:v,c:''});const CS=(v,f)=>({v:f(v),d:v,c:cls(v)});
+function chartTip(box,svg,L,T,pw,ph,at){
+ const NS='http://www.w3.org/2000/svg';
+ const hit=document.createElementNS(NS,'rect');hit.setAttribute('x',L);hit.setAttribute('y',T);hit.setAttribute('width',pw);hit.setAttribute('height',ph);hit.setAttribute('fill','#000');hit.setAttribute('fill-opacity','0');hit.setAttribute('pointer-events','all');svg.appendChild(hit);
+ const ln=document.createElementNS(NS,'line');ln.setAttribute('y1',T);ln.setAttribute('y2',T+ph);ln.setAttribute('stroke','#f5f5f5');ln.setAttribute('stroke-width','1.25');ln.setAttribute('stroke-dasharray','3 3');ln.setAttribute('pointer-events','none');ln.style.display='none';svg.appendChild(ln);
+ let tip=box.querySelector('.ctip');if(!tip){tip=document.createElement('div');tip.className='ctip';box.appendChild(tip)}
+ const hide=()=>{tip.style.display='none';ln.style.display='none'};
+ const loc=ev=>{const e=ev.touches&&ev.touches[0]||ev.changedTouches&&ev.changedTouches[0]||ev;const r=svg.getBoundingClientRect(),vb=svg.viewBox.baseVal;return {x:(e.clientX-r.left)*(vb.width/r.width),y:(e.clientY-r.top)*(vb.height/r.height)}};
+ const move=ev=>{
+  const p=loc(ev);if(!isFinite(p.x)||p.x<L||p.x>L+pw||p.y<T-2||p.y>T+ph+2){hide();return}
+  if(ev.cancelable&&String(ev.type).indexOf('touch')===0)ev.preventDefault();
+  const h=at(p.x);if(!h){hide();return}
+  ln.setAttribute('x1',h.x);ln.setAttribute('x2',h.x);ln.style.display='';
+  tip.className='ctip'+(h.rows.length>10?' wide':'');
+  tip.innerHTML='<div class="th">'+h.title+'</div><div class="tb">'+h.rows.map(r=>'<div class="rw"><span><span class="lg" style="background:'+r.c+'"></span>'+r.n+'</span><b class="'+(r.s<0?'neg':r.s>0?'pos':'')+'">'+r.v+'</b></div>').join('')+'</div>';
+  tip.style.display='block';tip.style.left='0px';tip.style.top='0px';
+  const br=box.getBoundingClientRect(),sr=svg.getBoundingClientRect(),tw=tip.offsetWidth,th=tip.offsetHeight,vw=svg.viewBox.baseVal.width,vh=svg.viewBox.baseVal.height;
+  let left=(h.x/vw)*sr.width+(sr.left-br.left)+12,top=(p.y/vh)*sr.height+(sr.top-br.top)-12;
+  if(left+tw>br.width-8)left=left-tw-24;if(left<8)left=8;
+  if(top+th>br.height-8)top=br.height-th-8;if(top<8)top=8;
+  tip.style.left=left+'px';tip.style.top=top+'px';
+ };
+ ['pointermove','mousemove','touchmove','pointerdown','touchstart'].forEach(t=>svg.addEventListener(t,move,{passive:false}));
+ ['pointerleave','mouseleave'].forEach(t=>svg.addEventListener(t,hide));
+}
 function bars(id,lab,series,line,opt={}){ // series:[{n,c,v[]}], line:{n,c,v[]}
  const W=640,H=300,L=58,R=line?58:14,T=16,Bm=44,pw=W-L-R,ph=H-T-Bm,n=lab.length;
  const all=series.flatMap(s=>s.v);let mx=Math.max(0,...all),mn=Math.min(0,...all);if(mx==mn)mx=1;
  const y=v=>T+ph*(mx-v)/(mx-mn);let g='';
  for(let i=0;i<=4;i++){const v=mn+(mx-mn)*i/4;g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="#262626"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end">${opt.fy?opt.fy(v):'$'+Math.round(v).toLocaleString()}</text>`}
  const bw=pw/n,sw=bw*.78/series.length;
- lab.forEach((l,i)=>{series.forEach((s,j)=>{const v=s.v[i],x=L+i*bw+bw*.11+j*sw;g+=`<rect x="${x}" y="${Math.min(y(v),y(0))}" width="${sw-1}" height="${Math.abs(y(v)-y(0))}" fill="${v<0?'#ff2d3a':s.c}" rx="2"><title>${l} ${s.n}: ${opt.fy?opt.fy(v):$(v)}</title></rect>`});
+ lab.forEach((l,i)=>{series.forEach((s,j)=>{const v=s.v[i],x=L+i*bw+bw*.11+j*sw;g+=`<rect x="${x}" y="${Math.min(y(v),y(0))}" width="${sw-1}" height="${Math.abs(y(v)-y(0))}" fill="${v<0?'#ff2d3a':s.c}" rx="2"></rect>`});
   if(n<=16||i%2==0)g+=`<text x="${L+i*bw+bw/2}" y="${H-Bm+16}" text-anchor="middle">${l}</text>`});
  if(line){const lm=Math.max(...line.v)*1.05,ln=Math.min(...line.v)*.95,yl=v=>T+ph*(lm-v)/(lm-ln);
   g+=`<polyline fill="none" stroke="${line.c}" stroke-width="2.5" points="${line.v.map((v,i)=>(L+i*bw+bw/2)+','+yl(v)).join(' ')}"/>`;
-  line.v.forEach((v,i)=>g+=`<circle cx="${L+i*bw+bw/2}" cy="${yl(v)}" r="3" fill="${line.c}"><title>${lab[i]} ${line.n}: ${$(v,0)}</title></circle>`);
+  line.v.forEach((v,i)=>g+=`<circle cx="${L+i*bw+bw/2}" cy="${yl(v)}" r="3" fill="${line.c}"></circle>`);
   for(let i=0;i<=4;i++){const v=ln+(lm-ln)*i/4;g+=`<text x="${W-R+6}" y="${yl(v)+4}">$${(v/1000).toFixed(0)}K</text>`}}
  let lg=series.concat(line?[line]:[]).map(s=>`<span class="lg" style="background:${s.c}"></span><span class="muted">${s.n}</span>`).join('');
- document.getElementById(id).innerHTML=`<svg viewBox="0 0 ${W} ${H}">${g}</svg><div style="margin-top:6px">${lg}</div>`;}
+ const box=document.getElementById(id);box.innerHTML=`<svg viewBox="0 0 ${W} ${H}">${g}</svg><div style="margin-top:6px">${lg}</div>`;
+ const fmt=v=>opt.fy?opt.fy(v)+' BTC':$(v);
+ chartTip(box,box.querySelector('svg'),L,T,pw,ph,x=>{
+  const i=Math.max(0,Math.min(n-1,Math.floor((x-L)/bw)));
+  const rows=series.map(s=>({n:s.n,c:s.c,v:fmt(s.v[i]),s:s.v[i]}));
+  if(line)rows.push({n:line.n,c:line.c,v:$(line.v[i],0),s:line.v[i]});
+  return {x:L+i*bw+bw/2,title:lab[i],rows};
+ });}
 function addM(d,m){const x=new Date(d);x.setDate(x.getDate()+Math.round(m*30.44));return x}
 const fdt=d=>d.toLocaleDateString('en-US',{month:'short',year:'numeric'});
 function lines(id,ser,goal,t0,hx,hl){
@@ -114,7 +152,13 @@ function lines(id,ser,goal,t0,hx,hl){
  if(hx!=null&&hx>=x0&&hx<=x1)g+=`<line x1="${X(hx)}" x2="${X(hx)}" y1="${T}" y2="${T+ph}" stroke="#a3a3a3" stroke-dasharray="4 4"/><text x="${X(hx)+4}" y="${T+ph-8}" style="fill:#d4d4d4">${hl}</text>`;
  ser.forEach(s=>{g+=`<polyline fill="none" stroke="${s.c}" stroke-width="2.5" ${s.dash==2?'stroke-dasharray="14 5"':s.dash?'stroke-dasharray="5 4"':''} points="${s.pts.map(p=>X(p[0])+','+Y(p[1])).join(' ')}"/>`;
   if(s.pb!=null)g+=`<circle cx="${X(s.pb)}" cy="${Y(goal)}" r="5" fill="${s.c}" stroke="#050505"/>`});
- document.getElementById(id).innerHTML=`<svg viewBox="0 0 ${W} ${H}">${g}</svg><div style="margin-top:6px">${ser.map(s=>`<span class="lg" style="background:${s.c}"></span><span class="muted">${s.n}</span>`).join('')}</div>`;}
+ const box=document.getElementById(id);box.innerHTML=`<svg viewBox="0 0 ${W} ${H}">${g}</svg><div style="margin-top:6px">${ser.map(s=>`<span class="lg" style="background:${s.c}"></span><span class="muted">${s.n}</span>`).join('')}</div>`;
+ const atX=x=>{
+  const raw=x0+((x-L)/pw)*((x1-x0)||1),m=Math.round(raw/0.25)*0.25,mm=Math.max(x0,Math.min(x1,m));
+  const val=s=>{const pts=s.pts;if(!pts.length)return null;if(mm<=pts[0][0])return pts[0][1];if(mm>=pts[pts.length-1][0])return pts[pts.length-1][1];for(let i=1;i<pts.length;i++){if(pts[i][0]>=mm){const a=pts[i-1],b=pts[i],t=(mm-a[0])/((b[0]-a[0])||1);return a[1]+t*(b[1]-a[1])}}return pts[pts.length-1][1]};
+  return {x:X(mm),title:fdt(addM(t0,mm)),rows:ser.map(s=>{const v=val(s);return {n:s.n,c:s.c,v:$(v,0),s:v}})};
+ };
+ chartTip(box,box.querySelector('svg'),L,T,pw,ph,atX);}
 function calc(){
  const SD=(([y,m,d])=>MO[+m-1]+' '+(+d)+', '+y)(D.start.split('-')),S=D.spec,L=D.live,n=+iN.value||0,k=+iK.value||0,up=(+iU.value||0)/100,pf=(+iP.value||0)/100,P=+iB.value||L.price,cost=+iC.value||0;
  const per=(diff,rew)=>S.th*1e12*86400*up/(diff*2**32)*rew*(1-pf); // BTC/day per miner
